@@ -128,11 +128,10 @@ def _heuristic_vandalism(edit: dict) -> dict[str, Any]:
         if hint in comment:
             flagged = True
             reasons.append(f"suspicious comment: '{hint}'")
-    if edit.get("minor") is False and edit.get("length"):
-        length = edit["length"]
-        if isinstance(length, dict) and length.get("new", 0) == 0 and length.get("old", 0) > 0:
-            flagged = True
-            reasons.append("content blanked (old length > 0, new length 0)")
+    length = edit.get("length")
+    if isinstance(length, dict) and length.get("new", 0) == 0 and length.get("old", 0) > 0:
+        flagged = True
+        reasons.append("content blanked (old length > 0, new length 0)")
     if edit.get("bot") and not comment:
         flagged = True
         reasons.append("bot edit with empty comment")
