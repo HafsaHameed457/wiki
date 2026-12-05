@@ -1,0 +1,97 @@
+"""Rolling statistics over recent-change events.
+
+All time windows are computed relative to a reference time, which defaults to
+the wall clock but can be overridden (``reference_time``) so the behaviour is
+deterministic in tests and when replaying the recorded sample file.
+"""
+
+from __future__ import annotations
+
+import collections
+import time
+from typing import Iterable
+
+
+class RollingStats:
+    """Sliding-window stats over Wikimedia recent-change events.
+
+    Events are stored as (timestamp, event) tuples where timestamp is epoch
+    seconds.  Windows slide relative to ``reference_time`` (or wall clock).
+    """
+
+    def __init__(self, retention_seconds: int = 600) -> None:
+        self.events: collections.deque[tuple[float, dict]] = collections.deque()
+        self.retention_seconds = retention_seconds
+        # Override for deterministic tests; None means wall clock.
+        self.reference_time: float | None = None
+
+    # ------------------------------------------------------------------ time
+    def _now(self) -> float:
+        if self.reference_time is not None:
+            return self.reference_time
+        return time.time()
+
+    # ---------------------------------------------------------------- ingest
+    def add(self, event: dict) -> None:
+        ts = event.get("timestamp")
+        ts = self._normalize_ts(ts)
+        if ts is None:
+            ts = self._now()
+        self.events.append((ts, event))
+        self._prune()
+
+    @staticmethod
+    def _normalize_ts(ts) -> float | None:
+        """Coerce a raw event timestamp to epoch seconds.
+
+        Handles missing values, timestamps already in seconds, and timestamps
+        recorded in milliseconds (divides by 1000 when > 1e12).
+        """
+        if ts is None:
+            return None
+        try:
+            ts = float(ts)
+        except (TypeError, ValueError):
+            return None
+        if ts > 1e12:  # milliseconds -> seconds
+            ts /= 1000.0
+        return ts
+
+    def add_many(self, events: Iterable[dict]) -> None:
+        for event in events:
+            self.add(event)
+
+    def _prune(self) -> None:
+        cutoff = self._now() - self.retention_seconds
+        while self.events and self.events[0][0] < cutoff:
+            self.events.popleft()
+
+    # ------------------------------------------------------------------ read
+    def edits_per_minute(self) -> int:
+        """Number of edits in the last 60 seconds (edits per minute)."""
+        now = self._now()
+        cutoff = now - 60
+        return sum(1 for ts, _ in self.events if ts >= cutoff)
+
+    def top_pages(self, window_minutes: int = 5, limit: int = 10) -> list[tuple[str, int]]:
+        """Top ``limit`` most-edited page titles in the last window."""
+        now = self._now()
+        cutoff = now - window_minutes * 60
+        counts: collections.Counter[str] = collections.Counter()
+        for ts, ev in self.events:
+            if ts >= cutoff:
+                counts[ev.get("title", "")] += 1
+        return counts.most_common(limit)
+
+    def wiki_counts(self, window_minutes: int | None = None) -> dict[str, int]:
+        """Edit count per wiki, optionally within the last window."""
+        now = self._now()
+        cutoff = None if window_minutes is None else now - window_minutes * 60
+        counts: collections.Counter[str] = collections.Counter()
+        for ts, ev in self.events:
+            if cutoff is None or ts >= cutoff:
+                counts[ev.get("wiki", "")] += 1
+        return dict(counts)
+
+    def total(self) -> int:
+        return len(self.events)
