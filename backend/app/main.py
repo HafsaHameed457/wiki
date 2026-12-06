@@ -38,7 +38,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-stats = RollingStats(retention_seconds=600)
+stats = RollingStats(
+    retention_seconds=600,
+    max_events=int(os.environ.get("MAX_EVENTS", "2000")),
+)
 offline = os.environ.get("WIKIPULSE_OFFLINE", "0") == "1"
 reader = StreamReader(stats, offline=offline)
 

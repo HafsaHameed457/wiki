@@ -66,6 +66,13 @@ class StreamReader:
                 yield event
 
     async def _read_sample(self) -> AsyncGenerator[dict, None]:
+        """Replay the recorded sample, then re-loop slowly.
+
+        Bounded memory is guaranteed elsewhere (RollingStats cap, bounded
+        subscriber queues, no serialization when no subscribers); this method
+        additionally throttles the re-emission rate so a small instance never
+        gets flooded.
+        """
         while True:
             yielded = False
             try:
@@ -80,19 +87,21 @@ class StreamReader:
                             # Skip malformed lines (the sample contains one).
                             continue
                         yielded = True
-                        await asyncio.sleep(0)
+                        # Throttle: don't flood at ~4,000 events/sec on a tiny instance.
+                        await asyncio.sleep(0.01)
             except FileNotFoundError:
                 await asyncio.sleep(1)
                 continue
             if not yielded:
                 await asyncio.sleep(1)
             else:
-                # Loop the recording so the live demo never goes stale.
-                await asyncio.sleep(0.5)
+                # Re-loop the recording slowly so a live demo stays fresh
+                # without hammering memory.
+                await asyncio.sleep(2.0)
 
     # -------------------------------------------------------------- subscribers
     def add_ws(self, ws) -> None:
-        q: asyncio.Queue[str] = asyncio.Queue()
+        q: asyncio.Queue[str] = asyncio.Queue(maxsize=500)
         self.ws_queues[ws] = q
         self._drain_tasks[ws] = asyncio.create_task(self._drain_ws(ws, q))
 
@@ -114,7 +123,7 @@ class StreamReader:
             pass
 
     def add_sse(self) -> asyncio.Queue[str]:
-        q: asyncio.Queue[str] = asyncio.Queue()
+        q: asyncio.Queue[str] = asyncio.Queue(maxsize=500)
         self.sse_queues.append(q)
         return q
 
@@ -123,6 +132,23 @@ class StreamReader:
             self.sse_queues.remove(q)
 
     # --------------------------------------------------------------- broadcast
+    def _safe_put(self, q: asyncio.Queue, payload: str) -> None:
+        """Put without blocking; if full, drop the oldest to keep memory bounded.
+
+        A slow client is NOT marked dead — it just misses old events.
+        """
+        try:
+            q.put_nowait(payload)
+        except asyncio.QueueFull:
+            try:
+                q.get_nowait()  # drop oldest
+            except asyncio.QueueEmpty:
+                pass
+            try:
+                q.put_nowait(payload)
+            except asyncio.QueueFull:
+                pass
+
     async def broadcast(self, event: dict) -> None:
         self.stats.add(event)
         # In offline/demo mode anchor the rolling window to the latest event
@@ -138,22 +164,22 @@ class StreamReader:
                     ts /= 1000.0
                 if self.stats.reference_time is None or ts > self.stats.reference_time:
                     self.stats.reference_time = ts
+        # Skip serialization entirely when nobody is listening.
+        has_ws = bool(self.ws_queues)
+        has_sse = bool(self.sse_queues)
+        if not (has_ws or has_sse):
+            return
+
         payload = json.dumps(event)
 
         dead_ws: list = []
         for ws in list(self.ws_queues):
             try:
-                self.ws_queues[ws].put_nowait(payload)
+                self._safe_put(self.ws_queues[ws], payload)
             except Exception:
                 dead_ws.append(ws)
         for ws in dead_ws:
             self.remove_ws(ws)
 
-        dead_sse: list[asyncio.Queue[str]] = []
         for q in list(self.sse_queues):
-            try:
-                q.put_nowait(payload)
-            except Exception:
-                dead_sse.append(q)
-        for q in dead_sse:
-            self.remove_sse(q)
+            self._safe_put(q, payload)
