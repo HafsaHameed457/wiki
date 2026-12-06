@@ -20,8 +20,8 @@ var (
 	userAgent   = "WikiPulse-Go-Ingestion/0.1 (take-home assessment)"
 	reconnect   = 5 * time.Second
 	readTimeout = 30 * time.Second
-	forwardEvery = 10          // throttle: only forward 1 in N events
-	forwardDelay = 100 * time.Millisecond // small delay between forwards
+	forwardEvery = 500          // throttle: only forward 1 in N events (very heavy)
+	forwardDelay = 100 * time.Millisecond
 	maxBackoff   = 30 * time.Second
 )
 
