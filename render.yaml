@@ -13,3 +13,14 @@ services:
         sync: false
       - key: GROQ_MODEL
         value: openai/gpt-oss-120b
+
+  - type: web
+    name: wiki-pulse-ingestion
+    env: go
+    buildCommand: cd go-ingestion && go build -o ingestion .
+    startCommand: cd go-ingestion && ./ingestion
+    envVars:
+      - key: WIKIPULSE_STREAM_URL
+        value: https://stream.wikimedia.org/v2/stream/recentchange
+      - key: WIKIPULSE_INGEST_URL
+        sync: false
