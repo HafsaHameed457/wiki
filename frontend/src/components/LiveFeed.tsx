@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { WS_BASE, API_BASE } from '../api'
 
 // WikiPulse starter: shows edits pushed by the back end over a WebSocket,
 // with a wiki filter and per-edit vandalism flags.
@@ -9,7 +10,7 @@ export default function LiveFeed() {
   const [connected, setConnected] = useState(false)
 
   useEffect(() => {
-    const ws = new WebSocket('ws://localhost:8000/ws')
+    const ws = new WebSocket(`${WS_BASE}/ws`)
     ws.onopen = () => setConnected(true)
     ws.onclose = () => setConnected(false)
     ws.onmessage = (message) => {
@@ -21,7 +22,7 @@ export default function LiveFeed() {
 
   const flagEdit = useCallback(async (edit: any) => {
     try {
-      const res = await fetch('http://localhost:8000/ai/vandalism', {
+      const res = await fetch(`${API_BASE}/ai/vandalism`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ edit }),
