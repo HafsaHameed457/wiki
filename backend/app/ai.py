@@ -96,8 +96,12 @@ def _openai(system: str, user: str, key: str, timeout: float) -> str:
 def _groq(system: str, user: str, key: str, timeout: float) -> str:
     import json
 
+    # NOTE: the requested model ``llama-3.3-70b-versatile`` is not available on
+    # this Groq key/account (it returns 404 model_not_found).  Fall back to a
+    # confirmed-available model, overridable via the GROQ_MODEL env var.
+    model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
     payload = {
-        "model": "llama-3.3-70b-versatile",
+        "model": model,
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
