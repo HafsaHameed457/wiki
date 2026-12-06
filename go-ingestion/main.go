@@ -21,7 +21,7 @@ var (
 	reconnect   = 5 * time.Second
 	readTimeout = 30 * time.Second
 	forwardEvery = 500          // throttle: only forward 1 in N events (very heavy)
-	forwardDelay = 100 * time.Millisecond
+	forwardDelay = 60 * time.Second // send at most once per minute
 	maxBackoff   = 30 * time.Second
 )
 
@@ -37,6 +37,11 @@ func main() {
 	}
 	if v := os.Getenv("WIKIPULSE_FORWARD_EVERY"); v != "" {
 		fmt.Sscanf(v, "%d", &forwardEvery)
+	}
+	if v := os.Getenv("WIKIPULSE_FORWARD_DELAY"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			forwardDelay = d
+		}
 	}
 
 	ctx := context.Background()
