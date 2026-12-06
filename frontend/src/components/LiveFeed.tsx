@@ -1,5 +1,9 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { WS_BASE, API_BASE } from '../api'
+
+// Vandalism request rate limiting.
+const MAX_IN_FLIGHT = 3 // concurrency cap
+const FLAG_THROTTLE_MS = 600 // min gap between new requests
 
 // WikiPulse starter: shows edits pushed by the back end over a WebSocket,
 // with a wiki filter and per-edit vandalism flags.
@@ -8,6 +12,10 @@ export default function LiveFeed() {
   const [wiki, setWiki] = useState('')
   const [flags, setFlags] = useState<Record<string, { flagged: boolean; reason: string }>>({})
   const [connected, setConnected] = useState(false)
+
+  // Rate-limiting state for vandalism flagging.
+  const inFlight = useRef<Set<string>>(new Set())
+  const lastFlagAt = useRef(0)
 
   useEffect(() => {
     const ws = new WebSocket(`${WS_BASE}/ws`)
@@ -35,11 +43,24 @@ export default function LiveFeed() {
   }, [])
 
   useEffect(() => {
-    // Flag newly arrived edits for vandalism.
-    edits.slice(0, 5).forEach((edit) => {
+    // Flag newly arrived edits for vandalism, but LIMIT the request rate so a
+    // fast live feed doesn't flood the backend/LLM:
+    //   * throttle overall to ~1 new request per FLAG_THROTTLE_MS
+    //   * concurrency cap MAX_IN_FLIGHT in-flight requests
+    //   * only flag each edit once (tracked in `flags` + `inFlight`)
+    //   * only ONE new request per render tick
+    if (inFlight.current.size >= MAX_IN_FLIGHT) return
+    const now = Date.now()
+    if (now - lastFlagAt.current < FLAG_THROTTLE_MS) return
+
+    for (const edit of edits) {
       const key = edit.id ?? edit.title
-      if (!(key in flags)) flagEdit(edit)
-    })
+      if (key in flags || inFlight.current.has(key)) continue
+      lastFlagAt.current = now
+      inFlight.current.add(key)
+      void flagEdit(edit).finally(() => inFlight.current.delete(key))
+      break // only one new request per tick
+    }
   }, [edits, flags, flagEdit])
 
   const shown = wiki
