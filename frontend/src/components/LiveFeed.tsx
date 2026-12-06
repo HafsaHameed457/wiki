@@ -59,6 +59,7 @@ export default function LiveFeed() {
         </span>
       </div>
       <input
+        data-testid="wiki-filter"
         style={inputStyle}
         placeholder="Filter by wiki, e.g. enwiki"
         value={wiki}
