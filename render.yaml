@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: wiki-pulse-backend
+    env: python
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && WIKIPULSE_OFFLINE=1 uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: WIKIPULSE_OFFLINE
+        value: "1"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
