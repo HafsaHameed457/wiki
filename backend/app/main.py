@@ -19,6 +19,7 @@ import asyncio
 import os
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from .ai import pulse_summary, vandalism_flag
@@ -26,6 +27,14 @@ from .stats import RollingStats
 from .stream import StreamReader
 
 app = FastAPI(title="WikiPulse")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 stats = RollingStats(retention_seconds=600)
 offline = os.environ.get("WIKIPULSE_OFFLINE", "0") == "1"
