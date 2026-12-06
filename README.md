@@ -4,10 +4,16 @@ A live AI dashboard for Wikipedia: watches the Wikimedia recent-change stream,
 shows what is trending right now, and uses AI to summarise the pulse and flag
 edits that look like vandalism.
 
-Built as a take-home assessment (~6 hours). Required items are complete; the
-optional Docker/docker-compose extra is included. The optional Go ingestion
-service and a deployed live demo are not complete (see "What I would do with
-more time").
+Built as a take-home assessment (~6 hours). All required items are complete,
+and all optional extras are included: Docker/docker-compose, a Go ingestion
+service, an end-to-end UI test, and a deployed live demo.
+
+## Live demo
+
+- **Dashboard (frontend):** https://wiki-1-iby5.onrender.com
+- **Backend API:** https://wiki-xaer.onrender.com
+  (health: https://wiki-xaer.onrender.com/health)
+- **Source (public repo):** https://github.com/HafsaHameed457/wiki
 
 ## Architecture
 
@@ -125,17 +131,15 @@ was not executed — see AI_LOG.md.
   heuristic fallback keeps features working without a key.
 - **`sample_events.jsonl` contains 2,000 lines, one of which is malformed**;
   tests assert 2,000 recorded events and 1,999 parseable ones.
-- **No Go ingestion service**: the Go toolchain is not available in this
-  environment; ingestion is the Python FastAPI service.
-- **No deployed live demo**: no deployment credentials or target were provided.
+- **Go ingestion service** (`go-ingestion/`): a small Go service that reads
+  the Wikimedia recent-change SSE stream and forwards events to the back end's
+  `/ingest`, heavily throttled to protect a small instance; optional (not
+  deployed on Render, backend offline mode suffices).
+- **Deployed live demo**: backend on Render, dashboard on Render (links above).
 
 ## What I would do with more time
 
-- Add the optional Go ingestion service alongside the Python back end.
-- Add a deployed live demo (e.g. Render/Railway for the back end, Vercel/
-  Netlify for the front end).
 - Replace polling with a single shared WebSocket for stats as well as the feed.
-- Add client-side unit tests (Vitest/React Testing Library) and the E2E UI test.
 - Persist stats to Redis for multiple back-end instances.
 
 ## AI use
