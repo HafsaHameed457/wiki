@@ -1,10 +1,10 @@
 """AI features: pulse summary and vandalism flagging.
 
 An LLM call is made only when a provider key is present in the environment
-(ANTHROPIC_API_KEY or OPENAI_API_KEY).  The key is read from ``os.environ`` at
-call time, never logged or printed.  When no key is available (or the LLM call
-fails) a deterministic local heuristic is used so the feature still works
-offline and in tests.
+(ANTHROPIC_API_KEY, OPENAI_API_KEY, or GROQ_API_KEY).  The key is read from
+``os.environ`` at call time, never logged or printed.  When no key is available
+(or the LLM call fails) a deterministic local heuristic is used so the feature
+still works offline and in tests.
 """
 
 from __future__ import annotations
@@ -15,10 +15,12 @@ from typing import Any
 import httpx
 
 # Provider selection order.  Only the provider whose key is present is used.
-PROVIDERS = ("anthropic", "openai")
+PROVIDERS = ("groq", "anthropic", "openai")
 
 
 def _provider_key(provider: str) -> str | None:
+    if provider == "groq":
+        return os.environ.get("GROQ_API_KEY")
     if provider == "anthropic":
         return os.environ.get("ANTHROPIC_API_KEY")
     if provider == "openai":
@@ -33,6 +35,8 @@ def _llm_chat(system: str, user: str, timeout: float = 20.0) -> str | None:
         if not key:
             continue
         try:
+            if provider == "groq":
+                return _groq(system, user, key, timeout)
             if provider == "anthropic":
                 return _anthropic(system, user, key, timeout)
             return _openai(system, user, key, timeout)
@@ -81,6 +85,33 @@ def _openai(system: str, user: str, key: str, timeout: float) -> str:
     with httpx.Client(timeout=timeout) as client:
         resp = client.post(
             "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json=payload,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    return data["choices"][0]["message"]["content"]
+
+
+def _groq(system: str, user: str, key: str, timeout: float) -> str:
+    import json
+
+    # NOTE: the requested model ``llama-3.3-70b-versatile`` is not available on
+    # this Groq key/account (it returns 404 model_not_found).  Fall back to a
+    # confirmed-available model, overridable via the GROQ_MODEL env var.
+    model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        "temperature": 0.3,
+        "max_tokens": 300,
+    }
+    with httpx.Client(timeout=timeout) as client:
+        resp = client.post(
+            "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             json=payload,
         )
