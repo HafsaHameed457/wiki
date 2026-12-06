@@ -109,7 +109,15 @@ const inputStyle: React.CSSProperties = {
   borderRadius: 4,
   boxSizing: 'border-box',
 }
-const listStyle: React.CSSProperties = { listStyle: 'none', padding: 0, margin: 0, fontSize: 14 }
+const listStyle: React.CSSProperties = {
+  listStyle: 'none',
+  padding: 0,
+  margin: 0,
+  fontSize: 14,
+  maxHeight: 480, // fixed height so the live feed doesn't grow unbounded
+  overflowY: 'auto', // scroll within instead
+  overscrollBehavior: 'contain',
+}
 const rowStyle: React.CSSProperties = { padding: '4px 6px', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }
 const titleLinkStyle: React.CSSProperties = { color: '#0f766e', textDecoration: 'none', fontWeight: 600 }
 const wikiSpanStyle: React.CSSProperties = { fontSize: 12, opacity: 0.7 }
