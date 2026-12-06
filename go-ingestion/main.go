@@ -18,8 +18,11 @@ var (
 	streamURL   = "https://stream.wikimedia.org/v2/stream/recentchange"
 	ingestURL   = "http://localhost:8000/ingest"
 	userAgent   = "WikiPulse-Go-Ingestion/0.1 (take-home assessment)"
-	reconnect   = 2 * time.Second
+	reconnect   = 5 * time.Second
 	readTimeout = 30 * time.Second
+	forwardEvery = 10          // throttle: only forward 1 in N events
+	forwardDelay = 100 * time.Millisecond // small delay between forwards
+	maxBackoff   = 30 * time.Second
 )
 
 func main() {
@@ -31,6 +34,9 @@ func main() {
 	}
 	if v := os.Getenv("WIKIPULSE_INGEST_URL"); v != "" {
 		ingestURL = v
+	}
+	if v := os.Getenv("WIKIPULSE_FORWARD_EVERY"); v != "" {
+		fmt.Sscanf(v, "%d", &forwardEvery)
 	}
 
 	ctx := context.Background()
@@ -74,6 +80,10 @@ func runStream(ctx context.Context) error {
 	log.Println("connected to Wikimedia recent-change stream")
 
 	reader := bufio.NewReader(resp.Body)
+	count := 0
+	backoff := 1 * time.Second
+	consecutiveFailures := 0
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -105,10 +115,38 @@ func runStream(ctx context.Context) error {
 			continue
 		}
 
-		if err := forwardEvent(ctx, event); err != nil {
-			log.Printf("failed to forward event: %v", err)
-			// Don't abort the stream on a single forward failure.
+		// Throttle: only forward every forwardEvery-th event so we don't
+		// overwhelm the back end (especially on Render's 512 MB free tier).
+		count++
+		if count%forwardEvery != 0 {
 			continue
+		}
+
+		if err := forwardEvent(ctx, event); err != nil {
+			consecutiveFailures++
+			if consecutiveFailures%10 == 1 {
+				// Only log every 10th failure to avoid log spam.
+				log.Printf("failed to forward event (backing off %s): %v", backoff, err)
+			}
+			// Exponential backoff on repeated failures.
+			select {
+			case <-ctx.Done():
+				return context.Canceled
+			case <-time.After(backoff):
+			}
+			if backoff < maxBackoff {
+				backoff *= 2
+			}
+			continue
+		}
+		consecutiveFailures = 0
+		backoff = 1 * time.Second
+
+		// Small delay between successful forwards to avoid overwhelming the back end.
+		select {
+		case <-ctx.Done():
+			return context.Canceled
+		case <-time.After(forwardDelay):
 		}
 	}
 }

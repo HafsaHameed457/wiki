@@ -24,3 +24,5 @@ services:
         value: https://stream.wikimedia.org/v2/stream/recentchange
       - key: WIKIPULSE_INGEST_URL
         value: https://wiki-xaer.onrender.com/ingest
+      - key: WIKIPULSE_FORWARD_EVERY
+        value: "10"
