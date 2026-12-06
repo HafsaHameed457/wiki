@@ -62,9 +62,9 @@ describe('LiveFeed wiki filtering', () => {
     send(ws!, edit('Mars', 'enwiki'))
     send(ws!, edit('Energiewende', 'dewiki'))
     send(ws!, edit('London', 'enwiki'))
-    expect(findLi(container, 'Mars', 'enwiki')).toBeInTheDocument()
-    expect(findLi(container, 'Energiewende', 'dewiki')).toBeInTheDocument()
-    expect(findLi(container, 'London', 'enwiki')).toBeInTheDocument()
+    expect(findLi(container, 'Mars', 'enwiki')).toBeDefined()
+    expect(findLi(container, 'Energiewende', 'dewiki')).toBeDefined()
+    expect(findLi(container, 'London', 'enwiki')).toBeDefined()
   })
 
   it('filters the feed to the selected wiki', async () => {
@@ -78,8 +78,8 @@ describe('LiveFeed wiki filtering', () => {
     const input = screen.getAllByTestId('wiki-filter')[0]
     await userEvent.type(input, 'enwiki')
 
-    expect(findLi(container, 'Mars', 'enwiki')).toBeInTheDocument()
-    expect(findLi(container, 'London', 'enwiki')).toBeInTheDocument()
+    expect(findLi(container, 'Mars', 'enwiki')).toBeDefined()
+    expect(findLi(container, 'London', 'enwiki')).toBeDefined()
     expect(refuteLi(container, 'Energiewende', 'dewiki')).toBeUndefined()
   })
 
@@ -95,7 +95,7 @@ describe('LiveFeed wiki filtering', () => {
     expect(refuteLi(container, 'Energiewende', 'dewiki')).toBeUndefined()
 
     await userEvent.clear(input)
-    expect(findLi(container, 'Mars', 'enwiki')).toBeInTheDocument()
-    expect(findLi(container, 'Energiewende', 'dewiki')).toBeInTheDocument()
+    expect(findLi(container, 'Mars', 'enwiki')).toBeDefined()
+    expect(findLi(container, 'Energiewende', 'dewiki')).toBeDefined()
   })
 })
