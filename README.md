@@ -4,7 +4,7 @@ A live AI dashboard for Wikipedia: watches the Wikimedia recent-change stream,
 shows what is trending right now, and uses AI to summarise the pulse and flag
 edits that look like vandalism.
 
-Built as a take-home assessment (~6 hours). All required items are complete,
+All required items are complete,
 and all optional extras are included: Docker/docker-compose, a Go ingestion
 service, an end-to-end UI test, and a deployed live demo.
 
