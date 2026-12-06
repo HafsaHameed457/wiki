@@ -29,6 +29,28 @@ more time").
 
 ## Run the project
 
+### Environment variables
+
+Copy `.env.example` to `.env` and fill in your values (secrets are never
+committed):
+
+```
+cp .env.example .env
+```
+
+| Variable | Purpose |
+|----------|---------|
+| `WIKIPULSE_OFFLINE` | Set to `1` to replay `sample_events.jsonl` instead of the live Wikimedia stream (offline/demo mode). |
+| `GROQ_API_KEY` | Groq API key for live AI pulse summary / vandalism flagging. |
+| `OPENAI_API_KEY` | OpenAI API key (alternative provider). |
+| `ANTHROPIC_API_KEY` | Anthropic API key (alternative provider). |
+| `GROQ_MODEL` | Groq model to use. Default `openai/gpt-oss-120b` (a confirmed-available model). |
+| `WIKIPULSE_STREAM_URL` | Go ingestion service: Wikimedia SSE stream URL. |
+| `WIKIPULSE_INGEST_URL` | Go ingestion service: backend `/ingest` endpoint URL. |
+
+Without an LLM key, WikiPulse uses a deterministic local heuristic for AI
+features.
+
 ### Back end
 
 Create a Python virtual environment (outside the repo) and install dependencies:
