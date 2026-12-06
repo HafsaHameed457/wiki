@@ -5,12 +5,14 @@ Serves:
   GET  /stats           - rolling stats (edits/min, top-10 pages 5min, wiki counts)
   WS   /ws              - live edits pushed to browsers
   GET  /events          - Server-Sent Events stream of edits
+  POST /ingest          - accept an edit event from the Go ingestion service
   POST /ai/summary      - pulse summary over recent edits
   POST /ai/vandalism    - vandalism flag for a single edit
 
 The Wikimedia recent-change SSE stream is read on startup and broadcast to all
 connected WebSocket and SSE clients.  When the live stream is unreachable the
-app falls back to replaying sample_events.jsonl (offline/demo mode).
+app falls back to replaying sample_events.jsonl (offline/demo mode).  The Go
+ingestion service (go-ingestion/) can also POST edit events to /ingest.
 """
 
 from __future__ import annotations
@@ -112,3 +114,17 @@ async def ai_vandalism(request: Request):
     body = await request.json()
     edit = body.get("edit", {})
     return await asyncio.to_thread(vandalism_flag, edit)
+
+
+@app.post("/ingest")
+async def ingest(request: Request):
+    """Accept a single edit event forwarded by the Go ingestion service.
+
+    Adds it to the rolling stats and broadcasts it to all connected WebSocket
+    and SSE clients, exactly like the Wikimedia stream pump does.
+    """
+    body = await request.json()
+    event = body if isinstance(body, dict) else body.get("event", {})
+    await reader.broadcast(event)
+    return {"status": "ok", "events": stats.total()}
+
