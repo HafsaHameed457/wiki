@@ -1,6 +1,10 @@
 import { Stats, EditEvent } from './types'
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
+export const API_BASE =
+  import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
+
+// WebSocket base derived from API_BASE (http->ws, https->wss).
+export const WS_BASE = API_BASE.replace(/^http(s?):\/\//, (_m: string, s: string) => `ws${s}://`)
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {

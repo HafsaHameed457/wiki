@@ -3,13 +3,14 @@ import LiveFeed from './components/LiveFeed'
 import StatsPanel from './components/StatsPanel'
 import PulseSummary from './components/PulseSummary'
 import type { EditEvent } from './types'
+import { WS_BASE } from './api'
 
 export default function App() {
   const [recentEdits, setRecentEdits] = useState<EditEvent[]>([])
   const [connected, setConnected] = useState(false)
 
   useEffect(() => {
-    const ws = new WebSocket('ws://localhost:8000/ws')
+    const ws = new WebSocket(`${WS_BASE}/ws`)
     ws.onopen = () => setConnected(true)
     ws.onclose = () => setConnected(false)
     ws.onmessage = (message) => {
