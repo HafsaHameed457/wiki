@@ -17,11 +17,14 @@ class RollingStats:
 
     Events are stored as (timestamp, event) tuples where timestamp is epoch
     seconds.  Windows slide relative to ``reference_time`` (or wall clock).
+    A hard cap on total stored events prevents unbounded memory growth when
+    the stream loops in offline/demo mode.
     """
 
-    def __init__(self, retention_seconds: int = 600) -> None:
+    def __init__(self, retention_seconds: int = 600, max_events: int = 2000) -> None:
         self.events: collections.deque[tuple[float, dict]] = collections.deque()
         self.retention_seconds = retention_seconds
+        self.max_events = max_events
         # Override for deterministic tests; None means wall clock.
         self.reference_time: float | None = None
 
@@ -64,6 +67,11 @@ class RollingStats:
     def _prune(self) -> None:
         cutoff = self._now() - self.retention_seconds
         while self.events and self.events[0][0] < cutoff:
+            self.events.popleft()
+        # Hard cap on total events to prevent unbounded memory growth when the
+        # stream loops (offline/demo mode anchors the window to the latest
+        # event, so time-based pruning alone would never fire).
+        while len(self.events) > self.max_events:
             self.events.popleft()
 
     def _snapshot(self) -> list[tuple[float, dict]]:
