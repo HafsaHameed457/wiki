@@ -9,7 +9,10 @@ still works offline and in tests.
 
 from __future__ import annotations
 
+import collections
+import json
 import os
+import time
 from typing import Any
 
 import httpx
@@ -173,6 +176,28 @@ def _heuristic_vandalism(edit: dict) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- public API
+# Backend-side protection against request storms + duplicate work:
+#   * in-memory cache keyed by edit content (replayed/duplicate edits are free)
+#   * hard cap on LLM vandalism calls per minute -> heuristic fallback beyond it
+VANDALISM_CACHE_MAX = int(os.environ.get("VANDALISM_CACHE_MAX", "2000"))
+VANDALISM_LLM_PER_MIN = int(os.environ.get("VANDALISM_LLM_PER_MIN", "30"))
+
+_vandalism_cache: "collections.OrderedDict[str, dict]" = collections.OrderedDict()
+_vandalism_llm_calls: "collections.deque[float]" = collections.deque()
+
+
+def _edit_key(edit: dict) -> str:
+    try:
+        return json.dumps(edit, sort_keys=True, default=str)[:2000]
+    except Exception:
+        return str(edit)[:2000]
+
+
+def _llm_vandalism_allowed() -> bool:
+    now = time.time()
+    while _vandalism_llm_calls and _vandalism_llm_calls[0] < now - 60:
+        _vandalism_llm_calls.popleft()
+    return len(_vandalism_llm_calls) < VANDALISM_LLM_PER_MIN
 def pulse_summary(events: list[dict]) -> str:
     """Short plain-English summary of what is trending right now."""
     llm = _llm_chat(
@@ -187,14 +212,36 @@ def pulse_summary(events: list[dict]) -> str:
 
 
 def vandalism_flag(edit: dict) -> dict[str, Any]:
-    """Flag an edit that looks like vandalism, with a short reason."""
-    llm = _llm_chat(
-        system="You classify a single Wikipedia edit as vandalism or not. "
-        "Return exactly: FLAGGED: <short reason> or NOT FLAGGED: <short reason>.",
-        user=f"Edit (json): {edit}",
-    )
-    if llm:
-        flagged = llm.strip().lower().startswith("flagged")
-        reason = llm.split(":", 1)[1].strip() if ":" in llm else llm.strip()
-        return {"flagged": flagged, "reason": reason}
-    return _heuristic_vandalism(edit)
+    """Flag an edit that looks like vandalism, with a short reason.
+
+    Cached by edit content; LLM vandalism calls are rate-limited per minute
+    (falling back to a deterministic heuristic) so a flood of edits can't
+    create a flood of backend/LLM requests.
+    """
+    key = _edit_key(edit)
+    cached = _vandalism_cache.get(key)
+    if cached is not None:
+        _vandalism_cache.move_to_end(key)
+        return cached
+
+    result: dict[str, Any]
+    if _llm_vandalism_allowed():
+        llm = _llm_chat(
+            system="You classify a single Wikipedia edit as vandalism or not. "
+            "Return exactly: FLAGGED: <short reason> or NOT FLAGGED: <short reason>.",
+            user=f"Edit (json): {edit}",
+        )
+        if llm:
+            flagged = llm.strip().lower().startswith("flagged")
+            reason = llm.split(":", 1)[1].strip() if ":" in llm else llm.strip()
+            result = {"flagged": flagged, "reason": reason}
+            _vandalism_llm_calls.append(time.time())
+        else:
+            result = _heuristic_vandalism(edit)
+    else:
+        result = _heuristic_vandalism(edit)
+
+    _vandalism_cache[key] = result
+    while len(_vandalism_cache) > VANDALISM_CACHE_MAX:
+        _vandalism_cache.popitem(last=False)
+    return result
